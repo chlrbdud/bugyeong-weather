@@ -22,7 +22,7 @@ from collectors.common import DATA, get_json, now_kst, service_key
 TIDE_HILO_URL = "https://apis.data.go.kr/1192136/tideFcstHghLw/GetTideFcstHghLwApiService"
 
 # 확인 필요: 국립해양조사원 조위관측소 코드. 창원 지점은 마산항 관측소로 대신한다.
-TIDE_STATIONS = {"busan": "DT_0005", "ulsan": "DT_0020", "changwon": "DT_0029"}
+TIDE_STATIONS = {"busan": "DT_0005", "ulsan": "DT_0020", "changwon": "DT_0062"}  # 마산. DT_0029는 거제도 (2026-12-11 probe 응답 확인)
 
 
 def items(js: dict) -> list[dict]:
