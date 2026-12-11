@@ -211,26 +211,31 @@ def have_hours(folder: str, hours: list[datetime]) -> set[str]:
 
 
 # ---------------------------------------------------------------- 수집
+def _get_parsed(name: str, url: str, params: dict, tries: int = 3) -> pd.DataFrame:
+    """응답이 중간에 잘려 오면(서버가 느릴 때 종종) 몇 번 다시 받는다."""
+    for i in range(tries):
+        txt = get_text(url, params)
+        try:
+            return parse_text(txt)
+        except ParseError as e:
+            if "잘림" in str(e) and i < tries - 1:
+                print(f"  {name}: {e} → 다시 받기 ({i + 2}/{tries})", flush=True)
+                time.sleep(5 * (i + 1))
+                continue
+            dump_debug(name, txt)
+            raise
+
+
 def fetch_aws(h: datetime, stations: set[int] | None) -> pd.DataFrame:
     tm = h.strftime("%Y%m%d%H%M")
-    txt = get_text(AWS_URL, {"tm1": tm, "tm2": tm, "stn": 0, "disp": 1, "help": 1})
-    try:
-        df = parse_text(txt)
-    except ParseError:
-        dump_debug("aws", txt)
-        raise
+    df = _get_parsed("aws", AWS_URL, {"tm1": tm, "tm2": tm, "stn": 0, "disp": 1, "help": 1})
     if stations is not None and not df.empty:
         df = df[df["STN"].isin(stations)]
     return df
 
 
 def fetch_buoy(h: datetime) -> pd.DataFrame:
-    txt = get_text(BUOY_URL, {"tm": h.strftime("%Y%m%d%H%M"), "stn": 0, "help": 1})
-    try:
-        return parse_text(txt)
-    except ParseError:
-        dump_debug("buoy", txt)
-        raise
+    return _get_parsed("buoy", BUOY_URL, {"tm": h.strftime("%Y%m%d%H%M"), "stn": 0, "help": 1})
 
 
 def collect(hours: list[datetime], max_calls: int = 10**9) -> int:
