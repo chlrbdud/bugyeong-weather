@@ -1,0 +1,54 @@
+name: train
+
+# 매주 월요일 03:10 KST 재학습. 자료가 부족하면 보고서에 '자료 부족'만 남기고 끝난다.
+on:
+  schedule:
+    - cron: "10 18 * * 0"
+  workflow_dispatch:
+    inputs:
+      test_start:
+        description: "시험 구간 시작일 (예: 2026-06-01). 비우면 마지막 20%"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 학습·평가
+        run: |
+          if [ -n "${{ github.event.inputs.test_start }}" ]; then
+            python -m model.train --test-start "${{ github.event.inputs.test_start }}"
+          else
+            python -m model.train
+          fi
+      - name: 보정 예보 갱신
+        continue-on-error: true
+        run: |
+          python -m model.predict
+          python -m web.build
+      - name: 커밋
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add models reports
+          [ -d forecasts ] && git add forecasts || true
+          [ -d docs ] && git add docs || true
+          git diff --cached --quiet || git commit -m "model: weekly retrain $(date +'%Y-%m-%d')"
+          git pull --rebase
+          git push

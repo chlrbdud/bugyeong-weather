@@ -37,15 +37,33 @@ jobs:
         continue-on-error: true
         run: python -m collectors.asos
 
+      - name: 조석예보 (3일)
+        continue-on-error: true
+        run: python -m collectors.tide
+
       - name: 기준 검증 보고서
         continue-on-error: true
         run: python -m verify.baseline
+      - name: 기상청 수정속도 분석
+        continue-on-error: true
+        run: python -m verify.revisions
+      - name: 숨은 호우 집계 (AWS)
+        continue-on-error: true
+        run: python -m verify.spatial
+      - name: 보정 예보 (모델이 학습돼 있을 때만)
+        continue-on-error: true
+        run: python -m model.predict
+      - name: 웹페이지
+        continue-on-error: true
+        run: python -m web.build
 
       - name: 커밋
         run: |
           git config user.name "collector-bot"
           git config user.email "actions@users.noreply.github.com"
           git add data reports
+          [ -d forecasts ] && [ -d forecasts ] && git add forecasts || true
+          [ -d docs ] && git add docs || true
           git diff --cached --quiet || git commit -m "data: $(date +'%Y-%m-%d %H:%M') KST"
           git pull --rebase
           git push

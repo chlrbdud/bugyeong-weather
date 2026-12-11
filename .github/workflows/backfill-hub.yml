@@ -1,0 +1,52 @@
+name: backfill-hub
+
+# AWS·부이 과거 자료. 이미 받은 시각은 건너뛰므로 여러 번 돌려 이어 받는다.
+# 하루 호출 한도를 모르니 한 번에 출처별 max_calls까지만 부른다.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "시작일 YYYYMMDD"
+        default: "20240101"
+      end:
+        description: "종료일 YYYYMMDD (비우면 오늘)"
+        required: false
+      max_calls:
+        description: "출처별 최대 호출 수"
+        default: "3000"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install requests pandas
+      - name: 백필
+        run: |
+          END="${{ github.event.inputs.end }}"
+          [ -z "$END" ] && END=$(date +%Y%m%d)
+          python -m collectors.kma_hub backfill "${{ github.event.inputs.start }}" "$END" --max-calls "${{ github.event.inputs.max_calls }}"
+      - name: 커밋
+        if: always()
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "backfill-hub: $(date +'%Y-%m-%d %H:%M')"
+          git pull --rebase
+          git push

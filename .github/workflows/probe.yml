@@ -1,0 +1,25 @@
+name: probe
+
+# 새 API 응답이 코드가 기대하는 모양인지 확인. 로그에 원문 앞부분만 찍는다 (키는 GitHub가 가림).
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas
+      - name: API허브 (AWS·부이·지점정보)
+        continue-on-error: true
+        run: python -m collectors.kma_hub probe
+      - name: 조석예보
+        continue-on-error: true
+        run: python -m collectors.tide probe

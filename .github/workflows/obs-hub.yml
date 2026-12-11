@@ -1,0 +1,46 @@
+name: obs-hub
+
+# 부울경 AWS + 해양기상부이 매시 자료. 3시간마다 최근 6시간분 중 빠진 시각만 받는다.
+on:
+  schedule:
+    - cron: "50 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  obs:
+    runs-on: ubuntu-latest
+    env:
+      KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: AWS·부이
+        run: python -m collectors.kma_hub recent
+      - name: 예보 갱신 (최신 관측으로 기온 보정) + 웹페이지
+        continue-on-error: true
+        run: |
+          python -m model.predict
+          python -m web.build
+      - name: 커밋
+        if: always()
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          [ -d forecasts ] && git add forecasts || true
+          [ -d docs ] && git add docs || true
+          git diff --cached --quiet || git commit -m "obs: $(date +'%Y-%m-%d %H:%M') KST"
+          git pull --rebase
+          git push

@@ -1,0 +1,39 @@
+name: backfill-extra
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "CAPE·가강수량 과거 예보 시작일 (YYYY-MM-DD)"
+        default: "2024-01-01"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  backfill-extra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: CAPE·가강수량 과거 예보
+        run: python -m collectors.openmeteo backfill-extra ${{ inputs.start }} $(date -d yesterday +%Y-%m-%d)
+      - name: 커밋
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "backfill-extra: $(date +'%Y-%m-%d')"
+          git pull --rebase
+          git push

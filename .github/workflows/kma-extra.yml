@@ -1,0 +1,44 @@
+name: kma-extra
+
+# 기상청 단기예보 나머지 6회 발표분 (02·08·11·14·20·23시) — 예보가 언제 어떻게 고쳐지는지 보기 위함.
+# 발표 후 약 20분 뒤 수집. cron은 UTC.
+on:
+  schedule:
+    - cron: "20 17 * * *"   # 02:20 KST
+    - cron: "20 23 * * *"   # 08:20 KST
+    - cron: "20 2 * * *"    # 11:20 KST
+    - cron: "20 5 * * *"    # 14:20 KST
+    - cron: "20 11 * * *"   # 20:20 KST
+    - cron: "20 14 * * *"   # 23:20 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  kma:
+    runs-on: ubuntu-latest
+    env:
+      KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install requests pandas
+      - name: 기상청 단기예보
+        run: python -m collectors.kma_forecast
+      - name: 커밋
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "kma: $(date +'%Y-%m-%d %H:%M') KST"
+          git pull --rebase
+          git push
