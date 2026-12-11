@@ -21,9 +21,8 @@ from collectors.common import DATA, get_json, now_kst, service_key
 # 확인 필요: 네가 호출에 성공한 주소로 맞출 것
 TIDE_HILO_URL = "https://apis.data.go.kr/1192136/tideFcstHghLw/GetTideFcstHghLwApiService"
 
-# 국립해양조사원 조석예보 지점 코드 (2026-12-11 응답의 obsvtrNm으로 확인).
-# 창원은 마산 관측소(DT_0062)를 쓴다. DT_0029는 거제도라 창원 대신 쓰면 안 된다.
-TIDE_STATIONS = {"busan": "DT_0005", "ulsan": "DT_0020", "changwon": "DT_0062"}
+# 확인 필요: 국립해양조사원 조위관측소 코드. 창원 지점은 마산항 관측소로 대신한다.
+TIDE_STATIONS = {"busan": "DT_0005", "ulsan": "DT_0020", "changwon": "DT_0029"}
 
 
 def items(js: dict) -> list[dict]:

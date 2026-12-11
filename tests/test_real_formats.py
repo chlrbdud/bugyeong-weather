@@ -62,3 +62,24 @@ def test_station_403_falls_back(monkeypatch, tmp_path):
         raise SystemExit("API허브 인증 실패 403")
     monkeypatch.setattr(K, "get_text", deny)
     assert K.aws_stations() is None
+
+
+STN = """#START7777
+# STN_ID : 지점번호
+# LON : 경도(degree) / LAT : 위도(degree)
+# STN_ID          LON          LAT STN_SP     HT
+#    ID       degree       degree   code      m
+   904  129.03000000  35.10000000   1    10.0
+   905  126.50000000  37.50000000   1    20.0
+#7777END"""
+
+
+def test_station_stn_id_header():
+    d = K.parse_text_station(STN)
+    assert list(d["STN"]) == [904, 905] and d["LAT"].iloc[0] == 35.1
+
+
+def test_truncated_response_is_error():
+    import pytest
+    with pytest.raises(K.ParseError):
+        K.parse_text("#START7777\n")

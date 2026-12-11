@@ -86,8 +86,10 @@ def parse_text(text: str) -> pd.DataFrame:
     lines = [l for l in text.splitlines() if l.strip()]
     data = [_split(l) for l in lines if not l.lstrip().startswith("#")]
     data = [r for r in data if r and _is_num(r[0])]
+    if "#START7777" in text and "#7777END" not in text:
+        raise ParseError("응답이 중간에 잘림 (#7777END 없음)")
     if not data:
-        if "#START7777" in text or "#7777END" in text:
+        if "#7777END" in text:
             return pd.DataFrame()          # 정상 응답인데 자료 없음
         raise ParseError("자료 줄 없음")
     width = pd.Series([len(r) for r in data]).mode()[0]
@@ -158,7 +160,8 @@ def parse_text_station(text: str) -> pd.DataFrame:
     for l in lines:
         if l.lstrip().startswith("#"):
             toks = [t.upper() for t in _split(l.lstrip("#"))]
-            if "STN" in toks and "LON" in toks and "LAT" in toks:
+            toks = ["STN" if t in ("STN_ID", "STNID") else t for t in toks]
+            if "STN" in toks and "LON" in toks and "LAT" in toks and ":" not in toks:
                 header = toks
     if header is None:
         raise ParseError("지점정보 머리줄 없음")
@@ -277,7 +280,17 @@ def main(argv=None):
                              ("STN", STN_URL, {"inf": "AWS", "stn": "", "tm": tm, "help": 1})]:
             txt = get_text(url, p)
             print(f"===== {name} ({len(txt.splitlines())}줄) =====")
-            print("\n".join(txt.splitlines()[:25]))
+            print("\n".join(txt.splitlines()[:12]))
+            try:
+                df = parse_text_station(txt) if name == "STN" else parse_text(txt)
+                print(f"→ 해석 OK: {len(df)}행, 열 {list(df.columns)[:12]}")
+                if name == "STN" and len(df):
+                    m = df["LAT"].between(*BBOX["lat"]) & df["LON"].between(*BBOX["lon"])
+                    print(f"→ 부울경 범위 지점 {int(m.sum())}개")
+            except Exception as e:  # noqa: BLE001
+                print(f"→ 해석 실패: {e}")
+                head = [l for l in txt.splitlines() if l.startswith("#")][-4:]
+                print("  마지막 머리줄:", *head, sep="\n  ")
         return
     if a.mode == "recent":
         hours = hour_range(now - timedelta(hours=6), now)

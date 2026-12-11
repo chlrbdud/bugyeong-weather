@@ -33,8 +33,8 @@ import pandas as pd
 from collectors.common import DATA, ROOT, STATIONS, now_kst
 
 
-# API허브 레이더합성자료 다운로드(API명세서 기준): typ04 경로, cmp는 소문자 hsr
-RADAR_URL = "https://apihub.kma.go.kr/api/typ04/url/rdr_cmp_file.php"
+# 확인 필요: API허브 레이더 합성 파일 호출 주소
+RADAR_URL = "https://apihub.kma.go.kr/api/typ01/url/rdr_cmp_file.php"
 NX, NY, HEADER = 2305, 2881, 1024
 BOX = {"lat": (34.2, 36.4), "lon": (127.6, 130.4)}   # 부울경 + 상류(남서쪽) 여유
 COARSE = 4                                           # 500m × 4 = 2km
@@ -105,8 +105,8 @@ def crop_coarse(r: np.ndarray, b) -> np.ndarray:
 def fetch(tm) -> np.ndarray:
     import requests
     from collectors.kma_hub import hub_key as key
-    r = requests.get(RADAR_URL, params={"tm": tm.strftime("%Y%m%d%H%M"), "data": "bin", "cmp": "hsr",
-                                        "authKey": key()}, timeout=120)
+    r = requests.get(RADAR_URL, params={"tm": tm.strftime("%Y%m%d%H%M"), "data": "bin", "cmp": "HSR",
+                                        "authKey": key()}, timeout=(10, 60))
     r.raise_for_status()
     return decode(r.content)
 
@@ -115,7 +115,7 @@ def latest_pair(now):
     """가장 최근 장면과 LAG_MIN분 전 장면. 자료가 늦게 올라오니 10분 전부터 거슬러 찾는다."""
     t = now - timedelta(minutes=now.minute % 5 + 10)
     last = None
-    for k in range(4):
+    for k in range(3):
         tk = t - timedelta(minutes=5 * k)
         try:
             a = fetch(tk)
@@ -252,7 +252,7 @@ def main(argv=None):
         from collectors.kma_hub import hub_key as key
         t = now_kst().replace(tzinfo=None) - timedelta(minutes=15)
         t = t - timedelta(minutes=t.minute % 5)
-        r = requests.get(RADAR_URL, params={"tm": t.strftime("%Y%m%d%H%M"), "data": "bin", "cmp": "hsr",
+        r = requests.get(RADAR_URL, params={"tm": t.strftime("%Y%m%d%H%M"), "data": "bin", "cmp": "HSR",
                                             "authKey": key()}, timeout=120)
         print(r.status_code, r.headers.get("content-type"), len(r.content), r.content[:120])
         z = decode(r.content)
