@@ -16,9 +16,11 @@ concurrency:
 jobs:
   obs:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
       TZ: Asia/Seoul
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
