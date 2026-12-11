@@ -100,6 +100,16 @@ def parse_text(text: str) -> pd.DataFrame:
                 and any(t.upper() in ("STN", "STN_ID", "STNID") for t in toks):
             header = [t.upper() for t in toks]
     if header is None:
+        # 부이처럼 '#  2. STN     : 설명' 식으로 열을 번호 매겨 설명만 하는 형식
+        numbered = []
+        for l in lines:
+            m = re.match(r"^#\s*(\d+)\.\s*([A-Za-z][A-Za-z0-9_\-]*)\s*:", l)
+            if m:
+                numbered.append((int(m.group(1)), m.group(2).upper()))
+        numbered = [n for _, n in sorted(dict(numbered).items())] if numbered else []
+        if len(numbered) == width and any(t in ("STN", "STN_ID", "STNID") for t in numbered):
+            header = numbered
+    if header is None:
         raise ParseError(f"열 이름 줄을 못 찾음 (자료 폭 {width})")
     df = pd.DataFrame([r for r in data if len(r) == width], columns=header)
     for c in df.columns:
@@ -130,8 +140,8 @@ def aws_stations() -> set[int] | None:
     try:
         txt = get_text(STN_URL, {"inf": "AWS", "stn": "", "tm": now_kst().strftime("%Y%m%d%H00"), "help": 1})
         df = parse_text_station(txt)
-    except Exception as e:  # noqa: BLE001
-        print(f"[AWS] 지점 목록 실패 → 전국 저장: {e}")
+    except (Exception, SystemExit) as e:  # noqa: BLE001  (403 = 지점정보 API 활용신청 안 됨)
+        print(f"[AWS] 지점 목록 실패 → 이번엔 전국 저장, 지도에 위치 표시 불가: {e}")
         return None
     m = df["LAT"].between(*BBOX["lat"]) & df["LON"].between(*BBOX["lon"])
     sel = df[m]

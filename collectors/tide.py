@@ -61,13 +61,25 @@ def normalize(rows: list[dict], station: str) -> pd.DataFrame:
         if v.notna().mean() > 0.8 and (v.max() - v.min()) > 20:
             hcol = c
             break
-    if tcol is None or kcol is None:
+    if tcol is None or (kcol is None and hcol is None):
         raise RuntimeError(f"조석 응답 필드 해석 실패: {list(df.columns)} / 첫 행 {rows[0]}")
+    level = pd.to_numeric(df[hcol], errors="coerce") if hcol else None
+    if kcol is not None:
+        kind = df[kcol].astype(str).map(lambda s: "high" if ("고" in s or "H" in s.upper()) else "low")
+    else:
+        # 국립해양조사원 extrSe: 1·3 = 고조, 2·4 = 저조 (2026-12-11 부산 응답으로 확인: 1→113cm, 2→16cm)
+        # 코드 뜻이 바뀌어도 틀리지 않게 조위로 한 번 더 확인하고, 어긋나면 조위 기준을 쓴다.
+        by_level = (level > level.median()).map({True: "high", False: "low"})
+        code = pd.to_numeric(df.get("extrSe"), errors="coerce") if "extrSe" in df else None
+        if code is not None and code.notna().all():
+            by_code = (code % 2 == 1).map({True: "high", False: "low"})
+            kind = by_code if (by_code == by_level).mean() >= 0.75 else by_level
+        else:
+            kind = by_level
     out = pd.DataFrame({"station": station,
                         "tm": pd.to_datetime(df[tcol].astype(str).str.replace("T", " "), errors="coerce"),
-                        "kind": df[kcol].astype(str).map(lambda s: "high" if ("고" in s or "H" in s.upper())
-                                                         else "low"),
-                        "level_cm": pd.to_numeric(df[hcol], errors="coerce") if hcol else pd.NA})
+                        "kind": kind,
+                        "level_cm": level if level is not None else pd.NA})
     return out.dropna(subset=["tm"])
 
 
@@ -80,7 +92,11 @@ def fetch(code: str, day: str) -> list[dict]:
 def main(argv):
     today = now_kst().date()
     if argv and argv[0] == "probe":
-        print(fetch(TIDE_STATIONS["busan"], today.strftime("%Y%m%d"))[:4])
+        for st, code in TIDE_STATIONS.items():
+            rows = fetch(code, today.strftime("%Y%m%d"))
+            print(st, code, "→", rows[0].get("obsvtrNm") if rows else "응답 없음", f"({len(rows)}건)")
+            if rows:
+                print(normalize(rows, st).to_string(index=False))
         return
     frames = []
     for st, code in TIDE_STATIONS.items():
