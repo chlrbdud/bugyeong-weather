@@ -1,0 +1,40 @@
+# 부울경 예보 보정 프로젝트 — 1단계: 수집기
+
+부산(159)·울산(152)·창원(155) ASOS 지점을 대상으로 아래 세 가지를 매일 쌓는다.
+
+| 자료 | 출처 | 저장 위치 | 주기 |
+|---|---|---|---|
+| 기상청 단기예보 (05시·17시 발표분) | 공공데이터포털 | `data/kma_forecast/` | 하루 2회 |
+| 해외 모델 예보 (ECMWF·GFS·JMA·ICON) | Open-Meteo | `data/openmeteo_snapshot/` | 하루 2회 |
+| 실제 관측 (정답값) | 공공데이터포털 ASOS | `data/asos/<지점>/<연-월>.csv` | 하루 2회 (최근 3일 갱신) |
+
+과거 자료는 `backfill` 워크플로로 한 번에 채운다.
+- ASOS: 2021-01부터
+- 해외 모델의 '1일 전·2일 전 예보': 2024-01부터 (Open-Meteo Previous Runs API)
+
+## 설정 (한 번만)
+
+1. GitHub에서 **비공개(private)** 저장소를 새로 만든다. 예: `bugyeong-weather`
+2. 이 폴더 내용을 그대로 올린다. `.github` 폴더도 꼭 포함해야 한다.
+3. 저장소 **Settings → Secrets and variables → Actions → New repository secret**
+   - Name: `KMA_SERVICE_KEY`
+   - Secret: 공공데이터포털 **일반 인증키(Decoding)**
+4. **Actions** 탭에서 워크플로를 활성화한다.
+5. `daily-collect` → **Run workflow**로 한 번 수동 실행한다. 초록불이 뜨는지, `data/`에 파일이 생기는지 확인한다.
+6. `backfill` → **Run workflow**를 한 번 실행한다. 몇 분에서 수십 분 걸린다.
+
+## 로컬에서 실행할 때
+
+```bash
+pip install -r requirements.txt
+set KMA_SERVICE_KEY=발급받은_Decoding_키      # Windows (PowerShell은 $env:KMA_SERVICE_KEY="...")
+python -m collectors.kma_forecast
+python -m collectors.openmeteo snapshot
+python -m collectors.asos
+```
+
+## 알려진 리스크
+
+- GitHub Actions 서버는 해외에 있다. 공공데이터포털이 해외 IP를 막으면 기상청 단계만 실패한다(다른 단계는 계속 진행). 그때는 Windows 작업 스케줄러로 로컬에서 돌리는 방식으로 바꾼다.
+- GitHub 예약 실행은 수십 분 늦어질 수 있다. 05시 발표분을 받는 데는 문제가 없다.
+- Open-Meteo는 비상업 용도로만 무료다.
