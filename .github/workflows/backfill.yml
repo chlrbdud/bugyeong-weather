@@ -39,11 +39,15 @@ jobs:
         continue-on-error: true
         run: python -m collectors.openmeteo backfill ${{ inputs.om_start }} $(date -d yesterday +%Y-%m-%d)
 
+      - name: 기준 검증 보고서
+        continue-on-error: true
+        run: python -m verify.baseline
+
       - name: 커밋
         run: |
           git config user.name "collector-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data
+          git add data reports
           git diff --cached --quiet || git commit -m "backfill: $(date +'%Y-%m-%d')"
           git pull --rebase
           git push
