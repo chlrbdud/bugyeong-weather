@@ -78,6 +78,11 @@ def test_train_beats_raw(tmp_path):
                 "--out", str(tmp_path / "rep"), "--test-start", "2024-10-01"])
     md = (tmp_path / "rep" / "model_latest.md").read_text(encoding="utf-8")
     assert "보정모델" in md and "BSS" in md
+    import json
+    sc = json.loads((tmp_path / "rep" / "model_scores.json").read_text(encoding="utf-8"))
+    d1 = next(r for r in sc["results"] if r["lead"] == "D1")
+    p1 = next(p for p in d1["prob"] if p.get("thr") == 1.0)
+    assert p1["CSI_model"] is not None and p1["CSI_model"] > 0.3
     df = features.training_table(tmp_path / "data")
     te = df[(df["lead"] == "D1") & (df["valid"] >= "2024-10-01")]
     import joblib

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>부울경 예보</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1b1f24;--mute:#6a737d;--line:#e3e6ea;--acc:#1f6feb;--rain:#2f81f7;--warn:#d1242f;--tide:#0a7f84;--ok:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mute:#8b949e;--line:#30363d;--acc:#58a6ff;--rain:#58a6ff;--warn:#ff7b72;--tide:#39c5cf;--ok:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:20px 16px 8px;max-width:960px;margin:auto}
+h1{font-size:22px;margin:0}
+.sub{color:var(--mute);font-size:13px}
+main{max-width:960px;margin:auto;padding:0 12px 40px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+h2{font-size:17px;margin:0 0 10px}
+h4{margin:14px 0 6px;font-size:15px}h5{margin:12px 0 4px;font-size:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{border:1px solid var(--line);background:transparent;color:var(--fg);padding:6px 14px;border-radius:999px;font-size:14px;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px}
+.card .k{font-size:12px;color:var(--mute)}.card .v{font-size:20px;font-weight:600}
+.alert{border-left:4px solid var(--warn);padding:8px 12px;margin:6px 0;background:color-mix(in srgb,var(--warn) 8%,transparent);border-radius:6px}
+.alert.tide{border-color:var(--tide);background:color-mix(in srgb,var(--tide) 8%,transparent)}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mute);margin-left:6px;vertical-align:middle}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500;position:sticky;top:0;background:var(--card)}
+tr.day td{border-top:2px solid var(--line)}
+td.w{color:var(--warn);font-weight:600}td.t{color:var(--tide)}
+.win{color:var(--ok);font-weight:600}
+#map{height:340px;border-radius:10px}
+.chartbox{position:relative;height:260px}
+details{border-top:1px solid var(--line);padding:8px 0}details summary{cursor:pointer;font-weight:500}
+p{margin:6px 0}.li{margin:2px 0}
+code{font-size:12px}
+.empty{color:var(--mute)}
+footer{max-width:960px;margin:auto;padding:0 16px 30px;color:var(--mute);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>부울경 예보 <span id="mode" class="badge"></span></h1>
+  <div class="sub" id="stamp"></div>
+</header>
+<main>
+  <section id="alerts" hidden><h2>주의</h2><div id="alertList"></div></section>
+
+  <section>
+    <h2>48시간 예보</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="cards" id="cards"></div>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+    <details open><summary>시간별 표</summary><div class="tw" id="table"></div></details>
+  </section>
+
+  <section>
+    <h2>지금 관측 <span class="sub" id="obsTime"></span></h2>
+    <div id="map"></div>
+    <p class="sub">원 크기 = 지난 1시간 강수량. 원을 누르면 기온·강수.</p>
+    <details><summary>해양기상부이 <span class="sub" id="buoyTime"></span></summary><div class="tw" id="buoy"></div></details>
+  </section>
+
+  <section>
+    <h2>성적표</h2>
+    <p class="sub">시간당 강수 CSI(높을수록 좋음)와 기온 MAE(낮을수록 좋음). 사례 20건 미만은 회색. 이긴 칸은 초록.</p>
+    <div id="scores"></div>
+  </section>
+
+  <section>
+    <h2>분석 보고서</h2>
+    <div id="reports"></div>
+  </section>
+</main>
+<footer>
+  자료: 기상청(단기예보·ASOS·AWS·해양기상부이), Open-Meteo(ECMWF·GFS·JMA·ICON, 비상업 이용), 국립해양조사원(조석).
+  개인 실험용 예보이며 공식 특보를 대신하지 않는다.
+</footer>
+
+<script>
+const D = {"built": "2026-12-11 16:29", "forecast": {}, "aws": {}, "buoy": {}, "scores": {}, "reports": []};
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const f1 = v => v == null ? "-" : (+v).toFixed(1);
+const pct = v => v == null ? "-" : Math.round(v * 100) + "%";
+const hh = s => s.slice(5, 13).replace("-", "/").replace(" ", " ") + "시";
+
+$("stamp").textContent = "페이지 갱신 " + D.built + (D.forecast.made ? " · 예보 계산 " + D.forecast.made : "");
+$("mode").textContent = D.forecast.mode || "예보 없음";
+
+// ---------------- 주의
+const alerts = [];
+const ORDER = ["busan", "ulsan", "changwon"];
+// 연속된 시간은 한 줄로 묶는다
+function spans(rows, test) {
+  const out = []; let cur = null;
+  rows.forEach((r, i) => {
+    if (test(r)) {
+      if (cur && cur.end === i - 1) { cur.end = i; cur.rs.push(r); }
+      else { cur = {start: i, end: i, rs: [r]}; out.push(cur); }
+    }
+  });
+  return out;
+}
+const span = rs => rs.length === 1 ? hh(rs[0].valid) : hh(rs[0].valid) + "~" + rs[rs.length - 1].valid.slice(11, 13) + "시";
+for (const st of ORDER.filter(s => (D.forecast.stations || {})[s])) {
+  const s = D.forecast.stations[st];
+  for (const g of spans(s.rows, r => r["P10_경보"]))
+    alerts.push({c: "", t: `${s.name} ${span(g.rs)} 시간당 10mm 이상 가능성 최대 ${pct(Math.max(...g.rs.map(r => r.P10)))} (많으면 시간당 ${f1(Math.max(...g.rs.map(r => r["강수_q90"])))}mm)`});
+  for (const g of spans(s.rows, r => r["만조겹침"]))
+    alerts.push({c: "tide", t: `${s.name} ${span(g.rs)} 많은 비와 만조가 겹침 — 해안 저지대 침수 주의`});
+}
+if (alerts.length) {
+  $("alerts").hidden = false;
+  $("alertList").innerHTML = alerts.slice(0, 12).map(a => `<div class="alert ${a.c}">${a.t}</div>`).join("")
+    + (alerts.length > 12 ? `<p class="sub">외 ${alerts.length - 12}건</p>` : "");
+}
+
+// ---------------- 예보
+let chart;
+function showStation(st) {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.st === st));
+  const rows = D.forecast.stations[st].rows;
+  const day = rows.slice(0, 24);
+  const t = day.map(r => r["기온"]), p = day.map(r => r.P1 ?? 0);
+  $("cards").innerHTML = [
+    ["24시간 최고", f1(Math.max(...t)) + "°"], ["24시간 최저", f1(Math.min(...t)) + "°"],
+    ["비 올 확률 최대", pct(Math.max(...p))], ["가장 센 시간 (많으면)", f1(Math.max(...day.map(r => r["강수_q90"] ?? 0))) + "mm/h"],
+  ].map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+
+  const labels = rows.map(r => hh(r.valid));
+  if (chart) chart.destroy();
+  chart = new Chart($("chart"), {
+    data: {labels, datasets: [
+      {type: "bar", label: "강수 많으면(q90)", data: rows.map(r => r["강수_q90"]), yAxisID: "r", backgroundColor: css("--rain") + "33", order: 3},
+      {type: "bar", label: "강수 중앙", data: rows.map(r => r["강수_중앙"]), yAxisID: "r", backgroundColor: css("--rain"), order: 2},
+      {type: "line", label: "기온", data: rows.map(r => r["기온"]), yAxisID: "t", borderColor: css("--warn"), pointRadius: 0, borderWidth: 2, order: 1},
+      {type: "line", label: "기상청 기온", data: rows.map(r => r["KMA_기온"]), yAxisID: "t", borderColor: css("--mute"), borderDash: [4, 3], pointRadius: 0, borderWidth: 1, order: 1, spanGaps: true},
+    ]},
+    options: {maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+      plugins: {legend: {labels: {boxWidth: 10, color: css("--fg")}}},
+      scales: {x: {ticks: {maxTicksLimit: 8, color: css("--mute")}, grid: {display: false}},
+        t: {position: "left", ticks: {color: css("--mute")}, title: {display: true, text: "°C", color: css("--mute")}},
+        r: {position: "right", beginAtZero: true, suggestedMax: 5, grid: {display: false}, ticks: {color: css("--mute")}, title: {display: true, text: "mm/h", color: css("--mute")}}}}
+  });
+
+  let prevDay = "";
+  $("table").innerHTML = "<table><thead><tr><th>시각</th><th>기온</th><th>비≥1mm</th><th>≥10mm</th><th>강수 중앙/많으면</th><th>기상청</th><th>ECMWF</th><th>GFS</th><th>JMA</th></tr></thead><tbody>"
+    + rows.map(r => {
+      const d = r.valid.slice(0, 10), cls = d !== prevDay && prevDay ? "day" : ""; prevDay = d;
+      const w = r["P10_경보"] ? "w" : (r["만조겹침"] ? "t" : "");
+      return `<tr class="${cls}"><td>${hh(r.valid)}</td><td>${f1(r["기온"])}</td><td>${pct(r.P1)}</td><td class="${w}">${pct(r.P10)}${r["만조겹침"] ? " 🌊" : ""}</td>`
+        + `<td>${f1(r["강수_중앙"])} / ${f1(r["강수_q90"])}</td><td>${f1(r["KMA_강수"])}</td><td>${f1(r["ECMWF_강수"])}</td><td>${f1(r["GFS_강수"])}</td><td>${f1(r["JMA_강수"])}</td></tr>`;
+    }).join("") + "</tbody></table><p class='sub'>강수 단위 mm/h. 기상청 강수는 범주(예: 1~3mm)를 중앙값으로 바꾼 값. '많으면'은 10번 중 1번꼴로 이보다 더 올 수 있다는 값(q90).</p>";
+}
+const sts = ORDER.filter(s => (D.forecast.stations || {})[s]);
+if (sts.length) {
+  $("tabs").innerHTML = sts.map(s => `<button data-st="${s}">${D.forecast.stations[s].name}</button>`).join("");
+  $("tabs").onclick = e => e.target.dataset.st && showStation(e.target.dataset.st);
+  showStation(sts[0]);
+} else {
+  $("cards").innerHTML = "<p class='empty'>아직 예보가 없어. 수집이 한 번 돌면 생긴다.</p>";
+}
+
+// ---------------- 지도
+if (D.aws.points && D.aws.points.length) {
+  $("obsTime").textContent = D.aws.time + " 기준 · AWS " + D.aws.points.length + "곳";
+  const map = L.map("map", {scrollWheelZoom: false}).setView([35.3, 128.95], 9);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 12, attribution: "© OpenStreetMap"}).addTo(map);
+  for (const p of D.aws.points) {
+    const rn = p.rn || 0;
+    L.circleMarker([p.lat, p.lon], {radius: 3 + Math.sqrt(rn) * 3, color: rn >= 10 ? css("--warn") : css("--rain"),
+      fillOpacity: rn > 0 ? 0.6 : 0.15, weight: 1})
+      .bindPopup(`지점 ${p.stn}<br>1시간 강수 ${f1(p.rn)}mm<br>기온 ${f1(p.ta)}°<br>풍속 ${f1(p.ws)}m/s`).addTo(map);
+  }
+} else {
+  $("map").outerHTML = "<p class='empty'>AWS 관측이 아직 없어 (obs-hub 워크플로 필요).</p>";
+}
+if (D.buoy.rows && D.buoy.rows.length) {
+  $("buoyTime").textContent = D.buoy.time + " 기준";
+  const names = {STN: "지점", WH_SIG: "유의파고", WH_MAX: "최대파고", WS: "풍속", WD: "풍향", TA: "기온", TW: "수온", PA: "기압"};
+  $("buoy").innerHTML = "<table><thead><tr>" + D.buoy.cols.map(c => `<th>${names[c] || c}</th>`).join("") + "</tr></thead><tbody>"
+    + D.buoy.rows.map(r => "<tr>" + D.buoy.cols.map(c => `<td>${c === "STN" ? r[c] : f1(r[c])}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+} else {
+  $("buoy").innerHTML = "<p class='empty'>부이 관측 없음.</p>";
+}
+
+// ---------------- 성적표
+function scoreTable() {
+  const S = D.scores, out = [];
+  const leads = ["D0", "D1", "D2"];
+  if (S.model && S.model.results) {
+    out.push(`<h4>보정 모델 vs 원본 (시험 구간 ${S.model.test_start}~)</h4>`);
+    const rows = [];
+    for (const r of S.model.results) {
+      if (r.skipped) { rows.push(`<tr><td>${r.lead}</td><td colspan="7" class="empty">${r.skipped}</td></tr>`); continue; }
+      for (const p of r.prob || []) {
+        if (p.skipped) { rows.push(`<tr><td>${r.lead} ≥${p.thr}</td><td colspan="7" class="empty">${p.skipped}</td></tr>`); continue; }
+        const raw = ["KMA", "ECMWF", "GFS", "JMA", "ICON"].map(s => p["CSI_" + s]);
+        const best = Math.max(...raw.filter(v => v != null));
+        const few = p.events < 20, win = !few && p.CSI_model > best;
+        rows.push(`<tr style="${few ? "opacity:.5" : ""}"><td>${r.lead} ≥${p.thr}mm</td><td>${p.events}</td><td class="${win ? "win" : ""}">${f2(p.CSI_model)}</td>`
+          + raw.map(v => `<td>${f2(v)}</td>`).join("") + `<td>${f2(p.BSS)}</td></tr>`);
+      }
+      const tm = (r.temp || []).reduce((o, x) => (o[x.source] = x.MAE, o), {});
+      if (tm["보정모델"] != null) rows.push(`<tr><td>${r.lead} 기온 MAE</td><td></td><td class="${tm["보정모델"] < Math.min(tm.KMA ?? 99, tm.ECMWF ?? 99) ? "win" : ""}">${f2(tm["보정모델"])}</td><td>${f2(tm.KMA)}</td><td>${f2(tm.ECMWF)}</td><td>${f2(tm.GFS)}</td><td>${f2(tm.JMA)}</td><td>${f2(tm.ICON)}</td><td></td></tr>`);
+    }
+    out.push("<div class='tw'><table><thead><tr><th>항목</th><th>사례</th><th>보정</th><th>기상청</th><th>ECMWF</th><th>GFS</th><th>JMA</th><th>ICON</th><th>BSS</th></tr></thead><tbody>" + rows.join("") + "</tbody></table></div>");
+  }
+  if (S.baseline && S.baseline.length) {
+    out.push("<h4>원본 예보끼리 (시간당 ≥1mm CSI)</h4>");
+    const srcs = [...new Set(S.baseline.map(r => r.source))];
+    const cell = (s, l) => { const r = S.baseline.find(x => x.source === s && x.lead === l && +x.thr === 1); return r ? `<td style="${r.events < 20 ? "opacity:.5" : ""}">${f2(r.CSI)}</td>` : "<td>-</td>"; };
+    out.push("<div class='tw'><table><thead><tr><th>출처</th>" + leads.map(l => `<th>${l}</th>`).join("") + "</tr></thead><tbody>"
+      + srcs.map(s => `<tr><td>${s}</td>${leads.map(l => cell(s, l)).join("")}</tr>`).join("") + "</tbody></table></div>");
+  }
+  $("scores").innerHTML = out.join("") || "<p class='empty'>아직 성적이 없어. 검증·학습이 돌면 생긴다.</p>";
+}
+function f2(v) { return v == null ? "-" : (+v).toFixed(2); }
+scoreTable();
+
+$("reports").innerHTML = (D.reports || []).map(r => `<details><summary>${r.title}</summary>${r.html}</details>`).join("")
+  || "<p class='empty'>보고서 없음.</p>";
+</script>
+</body>
+</html>

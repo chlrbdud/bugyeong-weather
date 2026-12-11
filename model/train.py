@@ -99,7 +99,8 @@ def fit_lead(df: pd.DataFrame, lead: str, test_start: pd.Timestamp, outdir: Path
         clf = hgb_clf().fit(tr[feats], tr["obs_p"] >= thr)       # 문턱 고른 뒤 전체 학습 구간으로 재학습
         p_te = clf.predict_proba(te[feats])[:, 1]
         clim = float((tr["obs_p"] >= thr).mean())
-        c_model = contingency(pd.Series(p_te >= cut_p, dtype=float), y_te.astype(float), 0.5)
+        c_model = contingency(pd.Series((p_te >= cut_p).astype(float)),
+                              pd.Series(y_te.to_numpy().astype(float)), 0.5)
         row = {"thr": thr, "events": int(y_te.sum()), "cut": cut_p,
                "BSS": 1 - brier(p_te, y_te.to_numpy()) / brier(np.full(len(te), clim), y_te.to_numpy()),
                "CSI_model": c_model["CSI"], "POD_model": c_model["POD"], "FAR_model": c_model["FAR"]}
@@ -204,6 +205,10 @@ def main(argv=None):
     results = [fit_lead(df, lead, test_start, a.models) for lead in sorted(df["lead"].unique())]
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "model_latest.md").write_text(render(results, test_start), encoding="utf-8")
+    (a.out / "model_scores.json").write_text(json.dumps(
+        {"test_start": str(test_start.date()), "results": results}, ensure_ascii=False,
+        default=lambda x: None if x is None or (isinstance(x, float) and np.isnan(x)) else float(x)),
+        encoding="utf-8")
     (a.models / "meta.json").write_text(json.dumps(
         {"trained_at": datetime.now().isoformat(timespec="minutes"), "test_start": str(test_start.date()),
          "leads": [r["lead"] for r in results if "skipped" not in r]}, ensure_ascii=False, indent=1))

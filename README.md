@@ -59,3 +59,25 @@ python -m pytest -q              # 가짜 자료로 전체 흐름 테스트
 ```
 
 워크플로: `daily`(수집·검증·예측), `kma-extra`(기상청 나머지 6회), `train`(주 1회 재학습), `backfill`, `backfill-extra`.
+
+## 관측 확장
+
+```
+python -m collectors.kma_hub probe     # API허브 응답 확인 (KMA_APIHUB_KEY 필요)
+python -m collectors.kma_hub recent    # 부울경 AWS + 해양기상부이 최근 6시간
+python -m collectors.tide              # 조석 고·저조 3일
+python -m verify.spatial               # ASOS 3지점이 놓친 호우 → reports/spatial_latest.md
+```
+
+워크플로: `obs-hub`(3시간마다), `backfill-hub`(수동, 이어받기), `probe`(수동, 응답 확인).
+
+## 예보 웹페이지
+
+`python -m web.build` → `docs/index.html` (예보·주의·지금 관측 지도·부이·성적표·분석 보고서).
+
+- 학습된 모델이 없으면 '앙상블(보정 전)'으로 낸다. 모델이 생기면 자동으로 '보정모델'로 바뀐다.
+- 기온은 최근 6시간 AWS 관측과의 오차로 앞 12시간을 바로잡는다 (`기온_관측보정` 열).
+- 갱신: `daily`(하루 2번), `obs-hub`(3시간마다, 관측 반영), `train`(주 1회).
+
+GitHub Pages 켜기: 저장소 Settings → Pages → Source: Deploy from a branch → `main` / `/docs`.
+무료 계정은 공개 저장소에서만 Pages가 된다. 공개하면 수집 자료도 공개되지만 키는 Secrets라 노출되지 않는다.
