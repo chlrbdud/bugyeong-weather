@@ -1,0 +1,71 @@
+name: nowcast
+
+# 20분마다: 레이더 외삽 → 예보 갱신 → 텔레그램 알림 → 웹페이지 배포.
+# 다른 수집 워크플로가 끝난 뒤에도 한 번 돌아 웹페이지를 최신으로 만든다.
+# 웹페이지는 저장소에 커밋하지 않고 GitHub Pages 로 바로 올린다
+# (설정 → Pages → Source: GitHub Actions).
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_run:
+    workflows: [daily-collect, obs-hub, train]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  nowcast:
+    runs-on: ubuntu-latest
+    env:
+      KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+      KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      TZ: Asia/Seoul
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 레이더 외삽
+        id: radar
+        continue-on-error: true
+        run: python -m collectors.radar
+      - name: 예보 갱신
+        continue-on-error: true
+        run: python -m model.predict
+      - name: 텔레그램 알림
+        if: env.TELEGRAM_BOT_TOKEN != ''
+        continue-on-error: true
+        run: python -m alerts.telegram
+      - name: 웹페이지 만들기
+        run: python -m web.build --out _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: 작은 기록만 커밋 (레이더 기록·알림 상태)
+        if: always()
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          [ -d data/radar ] && git add data/radar || true
+          [ -f data/alerts_state.json ] && git add data/alerts_state.json || true
+          git diff --cached --quiet || git commit -m "nowcast: $(date +'%Y-%m-%d %H:%M') KST"
+          git pull --rebase
+          git push

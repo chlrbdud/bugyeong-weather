@@ -37,18 +37,19 @@ jobs:
           else
             python -m model.train
           fi
+      - name: 관측 반영 기간(τ) 맞추기
+        continue-on-error: true
+        run: python -m model.nowcast
       - name: 보정 예보 갱신
         continue-on-error: true
         run: |
           python -m model.predict
-          python -m web.build
       - name: 커밋
         run: |
           git config user.name "collector-bot"
           git config user.email "actions@users.noreply.github.com"
           git add models reports
           [ -d forecasts ] && git add forecasts || true
-          [ -d docs ] && git add docs || true
           git diff --cached --quiet || git commit -m "model: weekly retrain $(date +'%Y-%m-%d')"
           git pull --rebase
           git push

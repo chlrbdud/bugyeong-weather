@@ -10,16 +10,25 @@ jobs:
     env:
       KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
       KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TZ: Asia/Seoul
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests pandas
+      - run: pip install requests pandas numpy
       - name: API허브 (AWS·부이·지점정보)
         continue-on-error: true
         run: python -m collectors.kma_hub probe
       - name: 조석예보
         continue-on-error: true
         run: python -m collectors.tide probe
+      - name: 레이더 합성
+        continue-on-error: true
+        run: python -m collectors.radar --probe
+      - name: 텔레그램 연결 확인 (메시지 한 통)
+        if: env.TELEGRAM_BOT_TOKEN != ''
+        continue-on-error: true
+        run: python -m alerts.telegram --test

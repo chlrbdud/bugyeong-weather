@@ -53,9 +53,6 @@ jobs:
       - name: 보정 예보 (모델이 학습돼 있을 때만)
         continue-on-error: true
         run: python -m model.predict
-      - name: 웹페이지
-        continue-on-error: true
-        run: python -m web.build
 
       - name: 커밋
         run: |
@@ -63,7 +60,6 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add data reports
           [ -d forecasts ] && [ -d forecasts ] && git add forecasts || true
-          [ -d docs ] && git add docs || true
           git diff --cached --quiet || git commit -m "data: $(date +'%Y-%m-%d %H:%M') KST"
           git pull --rebase
           git push
