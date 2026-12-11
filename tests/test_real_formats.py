@@ -92,3 +92,14 @@ def test_truncated_response_is_error():
     import pytest
     with pytest.raises(K.ParseError):
         K.parse_text("#START7777\n")
+
+
+def test_truncated_response_is_retried(monkeypatch):
+    calls = []
+    def fake(url, params):
+        calls.append(1)
+        return AWS.replace("#7777END", "") if len(calls) == 1 else AWS
+    monkeypatch.setattr(K, "get_text", fake)
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    d = K._get_parsed("aws", "u", {})
+    assert len(calls) == 2 and list(d["STN"]) == [42, 43]
