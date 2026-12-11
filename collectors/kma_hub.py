@@ -101,7 +101,8 @@ def parse_text(text: str) -> pd.DataFrame:
         if len(toks) == width and not all(_is_num(t) for t in toks) \
                 and any(t.upper() in ("STN", "STN_ID", "STNID") for t in toks):
             header = [t.upper() for t in toks]
-    if header is None:
+    if header is None or len(set(header)) < len(header):
+        # 열 이름 줄에 같은 이름이 겹치면(부이: WS1 WS1, WH WH WH) 번호 설명 쪽을 우선
         # 부이처럼 '#  2. STN     : 설명' 식으로 열을 번호 매겨 설명만 하는 형식
         numbered = []
         for l in lines:
@@ -113,6 +114,11 @@ def parse_text(text: str) -> pd.DataFrame:
             header = numbered
     if header is None:
         raise ParseError(f"열 이름 줄을 못 찾음 (자료 폭 {width})")
+    seen = {}
+    for i, h in enumerate(header):           # 그래도 겹치면 _2, _3 붙여 구분
+        seen[h] = seen.get(h, 0) + 1
+        if seen[h] > 1:
+            header[i] = f"{h}_{seen[h]}"
     df = pd.DataFrame([r for r in data if len(r) == width], columns=header)
     for c in df.columns:
         v = pd.to_numeric(df[c], errors="coerce")
