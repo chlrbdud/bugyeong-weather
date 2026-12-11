@@ -15,6 +15,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from model import nowcast
 from model.features import SOURCES, add_features, load_extra, widen
 from verify.baseline import _om_long, load_kma_raw
 
@@ -182,7 +183,8 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, default=ROOT / "forecasts")
     ap.add_argument("--now", help="기준 시각 (테스트용, 'YYYY-MM-DD HH:00')")
     a = ap.parse_args(argv)
-    now = pd.Timestamp(a.now) if a.now else now_kst()
+    clock = pd.Timestamp(a.now) if a.now else pd.Timestamp.now(tz="Asia/Seoul").tz_localize(None)
+    now = clock.floor("h")
     w = current_table(a.data)
     if w.empty:
         print("예보 자료 없음")
@@ -197,6 +199,7 @@ def main(argv=None):
         print("예측할 시간대 없음")
         return
     df = nowcast_temp(df, a.data, now)
+    df = nowcast.apply_all(df, a.data, clock, ROOT)
     df = df[df["valid"] > now]
     df = add_tide(df, a.data)
     df.attrs["now"] = now

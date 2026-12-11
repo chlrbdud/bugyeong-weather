@@ -157,8 +157,8 @@ function showStation(st) {
       const d = r.valid.slice(0, 10), cls = d !== prevDay && prevDay ? "day" : ""; prevDay = d;
       const w = r["P10_경보"] ? "w" : (r["만조겹침"] ? "t" : "");
       return `<tr class="${cls}"><td>${hh(r.valid)}</td><td>${f1(r["기온"])}</td><td>${pct(r.P1)}</td><td class="${w}">${pct(r.P10)}${r["만조겹침"] ? " 🌊" : ""}</td>`
-        + `<td>${f1(r["강수_중앙"])} / ${f1(r["강수_q90"])}</td><td>${f1(r["KMA_강수"])}</td><td>${f1(r["ECMWF_강수"])}</td><td>${f1(r["GFS_강수"])}</td><td>${f1(r["JMA_강수"])}</td></tr>`;
-    }).join("") + "</tbody></table><p class='sub'>강수 단위 mm/h. 기상청 강수는 범주(예: 1~3mm)를 중앙값으로 바꾼 값. '많으면'은 10번 중 1번꼴로 이보다 더 올 수 있다는 값(q90).</p>";
+        + `<td>${f1(r["강수_중앙"])} / ${f1(r["강수_q90"])}${(r["레이더반영"] ?? 0) > 0.2 ? " 📡" : ((r["강수_관측반영"] ?? 0) > 0.2 ? " 👁" : "")}</td><td>${f1(r["KMA_강수"])}</td><td>${f1(r["ECMWF_강수"])}</td><td>${f1(r["GFS_강수"])}</td><td>${f1(r["JMA_강수"])}</td></tr>`;
+    }).join("") + "</tbody></table><p class='sub'>강수 단위 mm/h. 기상청 강수는 범주(예: 1~3mm)를 중앙값으로 바꾼 값. '많으면'은 10번 중 1번꼴로 이보다 더 올 수 있다는 값(q90). 📡 = 레이더 외삽 반영, 👁 = 지금 관측 비 반영.</p>";
 }
 const sts = ORDER.filter(s => (D.forecast.stations || {})[s]);
 if (sts.length) {
@@ -170,11 +170,20 @@ if (sts.length) {
 }
 
 // ---------------- 지도
-if (D.aws.points && D.aws.points.length) {
-  $("obsTime").textContent = D.aws.time + " 기준 · AWS " + D.aws.points.length + "곳";
+function dirName(d) { return ["북쪽","북동쪽","동쪽","남동쪽","남쪽","남서쪽","서쪽","북서쪽"][Math.round(((d ?? 0) % 360) / 45) % 8]; }
+const R = D.radar || {};
+if ((D.aws.points && D.aws.points.length) || R.src) {
+  const bits = [];
+  if (D.aws.points && D.aws.points.length) bits.push(D.aws.time + " AWS " + D.aws.points.length + "곳");
+  if (R.src) bits.push(`레이더 ${R.time} · 비구름 ${R.move_kmh}km/h로 ${dirName(R.move_to_deg)} 이동`);
+  $("obsTime").textContent = bits.join(" · ");
   const map = L.map("map", {scrollWheelZoom: false}).setView([35.3, 128.95], 9);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 12, attribution: "© OpenStreetMap"}).addTo(map);
-  for (const p of D.aws.points) {
+  if (R.src) {
+    L.imageOverlay(R.src, R.bounds, {opacity: 0.75}).addTo(map);
+    $("map").insertAdjacentHTML("afterend", "<p class='sub'>레이더 색(시간당 mm): 연파랑 0.1 · 파랑 1 · 초록 5 · 노랑 10 · 주황 20 · 빨강 30 · 보라 50. 동그라미 = AWS 1시간 강수.</p>");
+  }
+  for (const p of (D.aws.points || [])) {
     const rn = p.rn || 0;
     L.circleMarker([p.lat, p.lon], {radius: 3 + Math.sqrt(rn) * 3, color: rn >= 10 ? css("--warn") : css("--rain"),
       fillOpacity: rn > 0 ? 0.6 : 0.15, weight: 1})

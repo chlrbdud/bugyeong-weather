@@ -14,7 +14,7 @@
 
 ## 설정 (한 번만)
 
-1. GitHub에서 **비공개(private)** 저장소를 새로 만든다. 예: `bugyeong-weather`
+1. GitHub에서 **공개(public)** 저장소를 새로 만든다 (아래 '예보 웹페이지' 참고). 예: `bugyeong-weather`
 2. 이 폴더 내용을 그대로 올린다. `.github` 폴더도 꼭 포함해야 한다.
 3. 저장소 **Settings → Secrets and variables → Actions → New repository secret**
    - Name: `KMA_SERVICE_KEY`
@@ -73,11 +73,30 @@ python -m verify.spatial               # ASOS 3지점이 놓친 호우 → repor
 
 ## 예보 웹페이지
 
-`python -m web.build` → `docs/index.html` (예보·주의·지금 관측 지도·부이·성적표·분석 보고서).
+`python -m web.build --out _site` → `_site/index.html` + `radar.png` (예보·주의·레이더/AWS 지도·부이·성적표·분석 보고서).
 
 - 학습된 모델이 없으면 '앙상블(보정 전)'으로 낸다. 모델이 생기면 자동으로 '보정모델'로 바뀐다.
 - 기온은 최근 6시간 AWS 관측과의 오차로 앞 12시간을 바로잡는다 (`기온_관측보정` 열).
-- 갱신: `daily`(하루 2번), `obs-hub`(3시간마다, 관측 반영), `train`(주 1회).
+- 웹페이지는 `nowcast` 워크플로가 20분마다, 그리고 다른 수집 워크플로가 끝날 때마다 GitHub Pages로 바로 올린다. 저장소에는 커밋하지 않는다.
 
-GitHub Pages 켜기: 저장소 Settings → Pages → Source: Deploy from a branch → `main` / `/docs`.
-무료 계정은 공개 저장소에서만 Pages가 된다. 공개하면 수집 자료도 공개되지만 키는 Secrets라 노출되지 않는다.
+GitHub Pages 켜기: Settings → Pages → Source: **GitHub Actions**.
+페이지 주소를 알림에 붙이려면 Settings → Secrets and variables → Actions → **Variables** 탭에 `SITE_URL` 추가.
+
+**저장소는 공개(public)로 둘 것.** 20분 주기 실행은 한 달 3천 분 안팎이라 비공개 무료 한도(2천 분)를 넘는다. 공개 저장소는 Actions·Pages가 무료다. 수집 자료는 공개되지만 키는 Secrets라 노출되지 않는다.
+
+## 강수 초단기 (앞 3시간)
+
+1. **레이더 외삽** (`collectors/radar.py`): API허브 HSR 레이더 합성(5분, 500m)을 받아 부울경 주변을 2km로 줄이고, 20분 전 장면과 맞대 비구름 이동 방향·속도를 구한 뒤 그대로 밀어 지점별 앞 3시간 강수와 P(≥1)·P(≥10)을 낸다. 반사도→강우는 Z=200R^1.6.
+2. **AWS 지속성** (`model/nowcast.py`): 레이더가 없거나 40분보다 오래됐으면 관측소의 지난 1시간 강수를 앞 시간에 섞는다.
+3. 섞는 비율은 exp(−시간/τ). AWS는 τ를 학습 때 자동으로 맞추고(`reports/nowcast_latest.md`), 레이더는 τ=2시간 기본값(아직 미조정). 표에서 📡=레이더 반영, 👁=관측 반영.
+
+한계: 비구름이 새로 생기거나 사라지는 건 못 잡는다(여름 대류성 소나기에 약함). 전체 비구름을 한 속도로만 민다. Z-R 변환은 강우 종류에 따라 오차가 크다. 레이더 API 주소·파라미터는 문서로 확인 못 해서 `probe`로 먼저 확인해야 한다.
+
+## 텔레그램 알림 (`alerts/telegram.py`)
+
+보내는 것: 폭우 가능성 구간(P≥10mm/h ≥ 50%), 강한 비+만조 겹침, 레이더상 3시간 안 강한 비구름 접근, 부울경 AWS 어디든 1시간 30mm 이상 실측. 같은 알림은 6시간 안에 다시 보내지 않는다.
+
+설정:
+1. 텔레그램에서 `@BotFather` → `/newbot` → 받은 토큰을 Secret `TELEGRAM_BOT_TOKEN`으로 저장 (대화창에 붙이지 말 것).
+2. 만든 봇에게 아무 메시지나 보낸 뒤 브라우저로 `https://api.telegram.org/bot<토큰>/getUpdates` 를 열어 `"chat":{"id":숫자` 를 찾아 Secret `TELEGRAM_CHAT_ID`로 저장.
+3. `probe` 워크플로를 돌리면 연결 확인 메시지가 한 통 온다.

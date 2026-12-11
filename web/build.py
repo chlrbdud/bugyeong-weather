@@ -7,6 +7,7 @@ GitHub Pages를 'main 브랜치 /docs'로 켜 두면 워크플로가 돌 때마�
 """
 import argparse
 import json
+import shutil
 import math
 import re
 from datetime import datetime
@@ -145,8 +146,19 @@ def reports(root: Path) -> list[dict]:
     return out
 
 
+def radar(root: Path, out: Path) -> dict:
+    j, png = root / "forecasts" / "radar.json", root / "forecasts" / "radar.png"
+    if not (j.exists() and png.exists()):
+        return {}
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(png, out / "radar.png")
+    d = json.loads(j.read_text(encoding="utf-8"))
+    d["src"] = "radar.png?v=" + d["time"].replace(" ", "").replace(":", "").replace("-", "")
+    return d
+
+
 def build(root: Path, out: Path) -> Path:
-    payload = {"built": datetime.now().strftime("%Y-%m-%d %H:%M"), "forecast": forecast(root),
+    payload = {"radar": radar(root, out), "built": datetime.now().strftime("%Y-%m-%d %H:%M"), "forecast": forecast(root),
                "aws": aws(root), "buoy": buoy(root), "scores": scores(root), "reports": reports(root)}
     js = json.dumps(payload, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", js)
