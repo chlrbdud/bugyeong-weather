@@ -24,6 +24,7 @@ concurrency:
 jobs:
   nowcast:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
       KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
@@ -31,6 +32,7 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       SITE_URL: ${{ vars.SITE_URL }}
       TZ: Asia/Seoul
+      PYTHONUNBUFFERED: "1"
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -44,6 +46,7 @@ jobs:
       - name: 레이더 외삽
         id: radar
         continue-on-error: true
+        timeout-minutes: 6
         run: python -m collectors.radar
       - name: 예보 갱신
         continue-on-error: true
