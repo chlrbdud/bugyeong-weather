@@ -1,0 +1,49 @@
+name: backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      asos_start:
+        description: "ASOS 시작일 (YYYYMMDD)"
+        default: "20210101"
+      om_start:
+        description: "해외 모델 과거 예보 시작일 (YYYY-MM-DD)"
+        default: "2024-01-01"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KMA_SERVICE_KEY: ${{ secrets.KMA_SERVICE_KEY }}
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: ASOS 백필
+        continue-on-error: true
+        run: python -m collectors.asos ${{ inputs.asos_start }} $(date -d yesterday +%Y%m%d)
+      - name: 해외 모델 과거 예보 백필
+        continue-on-error: true
+        run: python -m collectors.openmeteo backfill ${{ inputs.om_start }} $(date -d yesterday +%Y-%m-%d)
+
+      - name: 커밋
+        run: |
+          git config user.name "collector-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "backfill: $(date +'%Y-%m-%d')"
+          git pull --rebase
+          git push
