@@ -51,6 +51,15 @@ def test_buoy_numbered_header():
     assert d["STN"].iloc[0] == 22104 and d["WH_SIG"].iloc[0] == 1.1 and pd.isna(d["WD2"].iloc[0])
 
 
+def test_buoy_duplicate_header_line():
+    # 2026-12-11 probe #5 실제 응답: 번호 설명 뒤에 이름이 겹치는 열 이름 줄이 붙어 옴
+    text = BUOY.replace("#7777END", "") .replace(
+        "202612111500", "# YYMMDDHHMI STN WD1 WS1 WS1 WD2 WS2 WS2 PA HM TA TW WH WH WH WP WO\n"
+        "# KST ID deg m/s GST deg m/s GST hPa % C C MAX SIG AVE sec deg\n202612111500") + "#7777END"
+    d = K.parse_text(text)
+    assert d["STN"].iloc[0] == 22104 and d["WH_SIG"].iloc[0] == 1.1 and d["WS1_GST"].iloc[0] == 7.0
+
+
 def test_tide_extrse():
     t = T.normalize(TIDE, "busan")
     assert list(t["kind"]) == ["low", "high", "low", "high"] and t["level_cm"].max() == 113
