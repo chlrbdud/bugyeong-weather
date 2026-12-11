@@ -38,3 +38,13 @@ python -m collectors.asos
 - GitHub Actions 서버는 해외에 있다. 공공데이터포털이 해외 IP를 막으면 기상청 단계만 실패한다(다른 단계는 계속 진행). 그때는 Windows 작업 스케줄러로 로컬에서 돌리는 방식으로 바꾼다.
 - GitHub 예약 실행은 수십 분 늦어질 수 있다. 05시 발표분을 받는 데는 문제가 없다.
 - Open-Meteo는 비상업 용도로만 무료다.
+
+## 검증
+
+```
+python -m verify.baseline                 # reports/latest.md 생성
+python -m verify.baseline --since 2025-06-01
+python -m pytest -q tests                 # 가짜 자료로 파이프라인 점검
+```
+
+매일 수집과 백필이 끝나면 자동으로 돌아서 `reports/`에 커밋된다. 무엇을 왜 재는지는 `ROADMAP.md`를 볼 것.
