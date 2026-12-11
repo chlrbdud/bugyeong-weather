@@ -70,8 +70,10 @@ def lead_bucket(hours: pd.Series) -> pd.Series:
     return b
 
 
-def load_kma(data: Path) -> pd.DataFrame:
-    files = sorted((data / "kma_forecast").glob("*/*.csv"))
+def load_kma_raw(data: Path, files: list[Path] | None = None) -> pd.DataFrame:
+    """모든 발표분을 그대로 (발표 시각 포함). 예보 수정 속도 분석에 쓴다."""
+    if files is None:
+        files = sorted((data / "kma_forecast").glob("*/*.csv*"))
     if not files:
         return pd.DataFrame()
     df = pd.concat([pd.read_csv(f, dtype=str) for f in files])
@@ -82,16 +84,23 @@ def load_kma(data: Path) -> pd.DataFrame:
                           values="fcstValue", aggfunc="first").reset_index()
     out = pd.DataFrame({
         "station": wide["station"], "issued": wide["issued"], "valid": wide["valid"],
-        "f_t": pd.to_numeric(wide.get("TMP"), errors="coerce"),
+        "f_t": pd.to_numeric(wide["TMP"], errors="coerce") if "TMP" in wide else np.nan,
         "f_p": wide["PCP"].map(parse_kma_pcp) if "PCP" in wide else np.nan,
-        "f_wd": pd.to_numeric(wide.get("VEC"), errors="coerce"),
+        "f_wd": pd.to_numeric(wide["VEC"], errors="coerce") if "VEC" in wide else np.nan,
         "source": "KMA",
     })
-    out["lead"] = lead_bucket((out["valid"] - out["issued"]).dt.total_seconds() / 3600)
-    out = out.dropna(subset=["lead"])
+    out["lead_h"] = (out["valid"] - out["issued"]).dt.total_seconds() / 3600
+    out["lead"] = lead_bucket(out["lead_h"])
+    return out.dropna(subset=["lead"])
+
+
+def load_kma(data: Path) -> pd.DataFrame:
+    out = load_kma_raw(data)
+    if out.empty:
+        return out
     # 같은 리드 구간 안에서는 가장 최근 발표분 하나만 쓴다.
     out = out.sort_values("issued").drop_duplicates(["source", "station", "valid", "lead"], keep="last")
-    return out.drop(columns="issued")
+    return out.drop(columns=["issued", "lead_h"])
 
 
 OM_COL = re.compile(
@@ -123,10 +132,10 @@ def _om_long(df: pd.DataFrame, lead_from_day: bool) -> pd.DataFrame:
 
 def load_openmeteo(data: Path) -> pd.DataFrame:
     frames = []
-    prev = sorted((data / "openmeteo_prev").glob("*/*.csv"))
+    prev = sorted((data / "openmeteo_prev").glob("*/*.csv*"))
     if prev:
         frames.append(_om_long(pd.concat([pd.read_csv(f) for f in prev]), True).assign(_pri=0))
-    snaps = sorted((data / "openmeteo_snapshot").glob("*/*.csv"))
+    snaps = sorted((data / "openmeteo_snapshot").glob("*/*.csv*"))
     if snaps:
         # 스냅샷은 발표 순서대로 쌓이므로 마지막 것이 가장 짧은 리드다.
         s = _om_long(pd.concat([pd.read_csv(f) for f in snaps]), False).assign(_pri=1)

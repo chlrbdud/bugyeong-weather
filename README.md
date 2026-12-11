@@ -48,3 +48,14 @@ python -m pytest -q tests                 # 가짜 자료로 파이프라인 점
 ```
 
 매일 수집과 백필이 끝나면 자동으로 돌아서 `reports/`에 커밋된다. 무엇을 왜 재는지는 `ROADMAP.md`를 볼 것.
+
+## 보정 모델 (2단계)
+
+```
+python -m model.train            # 학습 + reports/model_latest.md
+python -m model.predict          # 최신 수집분으로 forecasts/latest.md
+python -m verify.revisions       # 기상청 예보 수정 속도 → reports/revisions_latest.md
+python -m pytest -q              # 가짜 자료로 전체 흐름 테스트
+```
+
+워크플로: `daily`(수집·검증·예측), `kma-extra`(기상청 나머지 6회), `train`(주 1회 재학습), `backfill`, `backfill-extra`.

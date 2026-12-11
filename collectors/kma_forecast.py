@@ -53,9 +53,10 @@ def main(argv):
         df.insert(0, "station", key)
         frames.append(df)
         print(f"[KMA] {st['name']} {base_date} {base_time} nx={nx} ny={ny} rows={len(df)}")
-    out = DATA / "kma_forecast" / base_date[:4] / f"{base_date}_{base_time}.csv"
+    # 하루 8회 수집이라 용량을 줄이려고 gzip으로 저장한다 (pandas가 그대로 읽는다).
+    out = DATA / "kma_forecast" / base_date[:4] / f"{base_date}_{base_time}.csv.gz"
     out.parent.mkdir(parents=True, exist_ok=True)
-    pd.concat(frames).to_csv(out, index=False, encoding="utf-8")
+    pd.concat(frames).drop(columns=["nx", "ny"], errors="ignore").to_csv(out, index=False, encoding="utf-8")
     print(f"saved {out}")
 
 
