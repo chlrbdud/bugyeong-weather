@@ -70,5 +70,5 @@ jobs:
           [ -d data/radar ] && git add data/radar || true
           [ -f data/alerts_state.json ] && git add data/alerts_state.json || true
           git diff --cached --quiet || git commit -m "nowcast: $(date +'%Y-%m-%d %H:%M') KST"
-          git pull --rebase
+          git checkout -- . || true; git pull --rebase --autostash
           git push
