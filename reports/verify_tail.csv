@@ -1,11 +1,16 @@
 source,lead,cases,median_ratio,under_half
 ECMWF,D0,0,,0
 ECMWF,D1,0,,0
+ECMWF,D2,0,,0
 GFS,D0,0,,0
 GFS,D1,0,,0
+GFS,D2,0,,0
 ICON,D0,0,,0
 ICON,D1,0,,0
+ICON,D2,0,,0
 JMA,D0,0,,0
 JMA,D1,0,,0
+JMA,D2,0,,0
 KMA,D0,0,,0
 KMA,D1,0,,0
+KMA,D2,0,,0
