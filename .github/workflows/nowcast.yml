@@ -4,6 +4,11 @@ name: nowcast
 # 다른 수집 워크플로가 끝난 뒤에도 한 번 돌아 웹페이지를 최신으로 만든다.
 # 웹페이지는 저장소에 커밋하지 않고 GitHub Pages 로 바로 올린다
 # (설정 → Pages → Source: GitHub Actions).
+#
+# 체크아웃은 main의 최신 커밋으로 한다. 실행이 큐에서 기다리는 사이 main이 앞서 갈 수 있어서다.
+# 자료 커밋·푸시는 .github/scripts/commit_data.sh 가 맡는다 — main이 앞서 있으면 그 위에서
+# 레이더 기록을 다시 만들어 올리므로 gzip 병합 충돌로 실패하지 않는다 (2026-12-15 run 49476152552).
+# Pages 배포는 아티팩트 목록이 늦게 잡히는 일이 있어 한 번 다시 시도한다.
 on:
   schedule:
     - cron: "*/20 * * * *"
@@ -35,9 +40,11 @@ jobs:
       PYTHONUNBUFFERED: "1"
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -62,13 +69,21 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: 배포가 아티팩트를 못 찾았으면 잠깐 기다리기
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: deploy_retry
+        uses: actions/deploy-pages@v4
+        if: steps.deploy.outcome == 'failure'
+        continue-on-error: true
       - name: 작은 기록만 커밋 (레이더 기록·알림 상태)
         if: always()
+        env:
+          REBUILD: "timeout 300 python -m collectors.radar"
+        run: bash .github/scripts/commit_data.sh "nowcast:" data/radar data/alerts_state.json
+      - name: 배포 결과 확인
+        if: steps.deploy.outcome == 'failure' && steps.deploy_retry.outcome != 'success'
         run: |
-          git config user.name "collector-bot"
-          git config user.email "actions@users.noreply.github.com"
-          [ -d data/radar ] && git add data/radar || true
-          [ -f data/alerts_state.json ] && git add data/alerts_state.json || true
-          git diff --cached --quiet || git commit -m "nowcast: $(date +'%Y-%m-%d %H:%M') KST"
-          git checkout -- . || true; git pull --rebase --autostash
-          git push
+          echo "::error::Pages 배포가 두 번 다 실패했다"
+          exit 1
