@@ -204,6 +204,7 @@ def main(argv=None):
                   else df["valid"].quantile(0.8).normalize())
     results = [fit_lead(df, lead, test_start, a.models) for lead in sorted(df["lead"].unique())]
     a.out.mkdir(parents=True, exist_ok=True)
+    a.models.mkdir(parents=True, exist_ok=True)   # 모든 lead가 '자료 부족'이면 모델 파일이 안 생겨 폴더도 없다
     (a.out / "model_latest.md").write_text(render(results, test_start), encoding="utf-8")
     (a.out / "model_scores.json").write_text(json.dumps(
         {"test_start": str(test_start.date()), "results": results}, ensure_ascii=False,
